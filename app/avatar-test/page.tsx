@@ -60,7 +60,15 @@ export default function AvatarTestPage() {
       }
 
       const body = await res.json();
-      setAvatarUrl(body.avatarUrl);
+      // Handle base64 response (for Railway deployment)
+      if (body.dataUrl) {
+        setAvatarUrl(body.dataUrl);
+      } else if (body.image) {
+        setAvatarUrl(`data:image/png;base64,${body.image}`);
+      } else if (body.avatarUrl) {
+        // Fallback for local development with file storage
+        setAvatarUrl(body.avatarUrl);
+      }
       setStatus("done");
     } catch (err) {
       setStatus("error");
@@ -124,25 +132,33 @@ export default function AvatarTestPage() {
               alt="Generated avatar"
               style={{ maxWidth: "100%", borderRadius: 10 }}
             />
-            <a
-              href={`${avatarUrl}?download=1`}
-              download="avatar.jpg"
+            <button
+              onClick={() => {
+                if (avatarUrl?.startsWith("data:")) {
+                  const link = document.createElement("a");
+                  link.href = avatarUrl;
+                  link.download = "avatar.png";
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                } else {
+                  window.open(avatarUrl || "", "_blank");
+                }
+              }}
               style={{
                 marginTop: "0.75rem",
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
                 padding: "0.65rem 1rem",
                 background: "#0f172a",
                 color: "white",
                 borderRadius: 8,
                 fontWeight: 600,
-                textDecoration: "none",
+                border: "none",
+                cursor: "pointer",
                 width: "fit-content",
               }}
             >
-              Download avatar (JPEG)
-            </a>
+              Download avatar (PNG)
+            </button>
           </div>
         )}
 
@@ -237,12 +253,24 @@ export default function AvatarTestPage() {
               let avatarFile: File;
               if (baseAvatarFile) {
                 avatarFile = baseAvatarFile;
+              } else if (avatarUrl) {
+                // Handle base64 data URL
+                if (avatarUrl.startsWith("data:")) {
+                  const response = await fetch(avatarUrl);
+                  const blob = await response.blob();
+                  avatarFile = new File([blob], "avatar.png", {
+                    type: "image/png",
+                  });
+                } else {
+                  // Handle regular URL (local dev)
+                  const avatarResponse = await fetch(avatarUrl);
+                  const avatarBlob = await avatarResponse.blob();
+                  avatarFile = new File([avatarBlob], "avatar.png", {
+                    type: avatarBlob.type || "image/png",
+                  });
+                }
               } else {
-                const avatarResponse = await fetch(avatarUrl!);
-                const avatarBlob = await avatarResponse.blob();
-                avatarFile = new File([avatarBlob], "avatar.png", {
-                  type: avatarBlob.type || "image/png",
-                });
+                throw new Error("No avatar available");
               }
 
               const form = new FormData();
